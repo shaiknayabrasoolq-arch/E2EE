@@ -1,0 +1,17 @@
+{
+  "Rules": [
+    {
+      "ID": "AutoDeleteEncryptedBlobsAfter1Day",
+      "Filter": {
+        "Prefix": "encrypted/"
+      },
+      "Status": "Enabled",
+      "Expiration": {
+        "Days": 1
+      },
+      "AbortIncompleteMultipartUpload": {
+        "DaysAfterInitiation": 1
+      }
+    }
+  ]
+}
