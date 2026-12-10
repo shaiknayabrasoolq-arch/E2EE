@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CipherChat — Zero-Knowledge End-to-End Encrypted Chat</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <!-- TOP NAVIGATION / STATUS BAR -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-shield" aria-hidden="true">🛡️</span>
+      <div>
+        <h1 class="brand-title">CipherChat</h1>
+        <span class="brand-sub">Zero-Knowledge E2EE Relay</span>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <div id="connection-pill" class="status-pill status-idle" role="status" aria-live="polite">
+        <span class="dot"></span>
+        <span id="connection-text">Keys Ready (Offline)</span>
+      </div>
+
+      <button id="toggle-server-view-btn" class="btn btn-secondary btn-sm" type="button" aria-expanded="true">
+        👁️ Server View
+      </button>
+
+      <button id="panic-wipe-btn" class="btn btn-danger btn-sm" type="button" title="Immediately destroy keys, messages, and session">
+        🚨 Panic Wipe
+      </button>
+    </div>
+  </header>
+
+  <!-- LANDING / JOIN SCREEN -->
+  <main id="landing-view" class="landing-container">
+    <section class="hero-card">
+      <div class="badge-secure">ECDH P-256 • AES-256-GCM • DTLS-SRTP</div>
+      <h2 class="hero-headline">Private chat that even our server can't read.</h2>
+      <p class="hero-desc">
+        Every message, file, and call is encrypted inside your browser using the Web Crypto API before touching the network. Our server only routes unreadable ciphertext.
+      </p>
+
+      <!-- LIVE CIPHERTEXT DEMO ANIMATION -->
+      <div class="live-crypto-demo" aria-label="Live encryption preview">
+        <div class="demo-box">
+          <span class="demo-label">1. Your Browser (Plaintext)</span>
+          <div id="demo-plaintext" class="demo-text plaintext-text">Meet at lab 3 at 4 PM</div>
+        </div>
+        <div class="demo-arrow" aria-hidden="true">🔐 AES-256-GCM →</div>
+        <div class="demo-box">
+          <span class="demo-label">2. What Our AWS Server Sees</span>
+          <div id="demo-ciphertext" class="demo-text cipher-text">iv:9f8a... | ct:U2FsdGVkX19+mQ8z...</div>
+        </div>
+      </div>
+
+      <!-- JOIN FORM -->
+      <form id="join-form" class="join-form" autocomplete="off">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="display-name-input">Your Alias</label>
+            <input
+              id="display-name-input"
+              type="text"
+              maxlength="24"
+              placeholder="e.g., Alice"
+              required
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="room-id-input">Room Code</label>
+            <div class="room-input-wrap">
+              <input
+                id="room-id-input"
+                type="text"
+                maxlength="32"
+                placeholder="e.g., expo-demo-1"
+                required
+              />
+              <button id="gen-room-btn" class="btn btn-secondary btn-sm" type="button" title="Generate random room code">
+                🎲 Random
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="key-fingerprint-bar">
+          <span>Your Local ECDH Public Key Fingerprint:</span>
+          <code id="local-key-fingerprint">Generating P-256 key pair...</code>
+        </div>
+
+        <button id="join-room-btn" class="btn btn-primary btn-lg" type="submit">
+          Enter Encrypted Room →
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <!-- ACTIVE CHAT & CALL WORKSPACE -->
+  <section id="workspace-view" class="workspace hidden">
+    <!-- LEFT SIDEBAR: ROOM, PEERS & SAFETY NUMBERS -->
+    <aside class="sidebar-panel">
+      <div class="panel-card">
+        <div class="panel-header">
+          <h3>Room: <span id="active-room-label" class="mint-text"></span></h3>
+          <button id="copy-room-btn" class="btn btn-secondary btn-xs" type="button">Copy</button>
+        </div>
+        <p class="small-muted">Share this room code with your peer. Both devices must verify the Safety Number below.</p>
+      </div>
+
+      <div class="panel-card">
+        <h4>Connected Peers (<span id="peer-count">0</span>)</h4>
+        <ul id="peer-list" class="peer-list">
+          <li class="empty-state">Waiting for peer to join...</li>
+        </ul>
+      </div>
+
+      <!-- SAFETY NUMBER VERIFICATION -->
+      <div class="panel-card safety-card">
+        <div class="panel-header">
+          <h4>🔑 Safety Number</h4>
+          <span class="badge-mint">SHA-256</span>
+        </div>
+        <p class="small-muted">Compare these digits in person or on a call to verify zero MITM tampering:</p>
+        <div id="safety-number-grid" class="safety-grid">
+          Waiting for peer key exchange...
+        </div>
+      </div>
+
+      <button id="leave-room-btn" class="btn btn-secondary btn-full" type="button">
+        Leave Room
+      </button>
+    </aside>
+
+    <!-- CENTER: ENCRYPTED CHAT & CALL STAGE -->
+    <div class="chat-panel">
+      <!-- TOP PEER ACTION BAR -->
+      <div class="chat-header">
+        <div>
+          <strong id="chat-peer-title">Waiting for peer...</strong>
+          <div id="typing-indicator" class="typing-text" aria-live="polite"></div>
+        </div>
+
+        <div class="call-buttons">
+          <button id="start-audio-call-btn" class="btn btn-secondary btn-sm" type="button" disabled>
+            📞 Voice Call
+          </button>
+          <button id="start-video-call-btn" class="btn btn-primary btn-sm" type="button" disabled>
+            📹 Video Call
+          </button>
+        </div>
+      </div>
+
+      <!-- INCOMING CALL BANNER -->
+      <div id="incoming-call-banner" class="incoming-call-banner hidden" role="alert">
+        <div>
+          <strong id="incoming-call-text">Incoming Encrypted Call...</strong>
+          <span class="badge-mint">DTLS-SRTP</span>
+        </div>
+        <div class="call-banner-actions">
+          <button id="accept-call-btn" class="btn btn-mint btn-sm" type="button">Accept</button>
+          <button id="reject-call-btn" class="btn btn-danger btn-sm" type="button">Decline</button>
+        </div>
+      </div>
+
+      <!-- ACTIVE WEBRTC CALL PANEL -->
+      <div id="active-call-panel" class="call-stage hidden">
+        <div class="call-security-strip">
+          <span class="badge-mint">🔒 Media Encrypted via DTLS-SRTP</span>
+          <span id="call-ice-state" class="small-muted">Connecting peer media...</span>
+        </div>
+
+        <div class="video-grid">
+          <div class="video-box">
+            <video id="remote-video" autoplay playsinline></video>
+            <span class="video-label">Remote Peer</span>
+          </div>
+          <div class="video-box local-video-box">
+            <video id="local-video" autoplay playsinline muted></video>
+            <span class="video-label">You</span>
+          </div>
+        </div>
+
+        <div class="call-controls">
+          <button id="toggle-mic-btn" class="btn btn-secondary btn-sm" type="button">🎙️ Mute</button>
+          <button id="toggle-cam-btn" class="btn btn-secondary btn-sm" type="button">📷 Camera Off</button>
+          <button id="end-call-btn" class="btn btn-danger btn-sm" type="button">End Call</button>
+        </div>
+      </div>
+
+      <!-- MESSAGES LIST -->
+      <div id="messages-container" class="messages-container" role="log" aria-live="polite">
+        <div class="system-notice">
+          🔒 End-to-end encryption active. Keys exist only in your browser session.
+        </div>
+      </div>
+
+      <!-- COMPOSER BAR -->
+      <form id="message-form" class="composer-bar" autocomplete="off">
+        <label for="file-input" class="btn btn-secondary btn-icon" title="Send encrypted file (up to 4 MB inline or 25 MB via S3)">
+          📎
+          <input id="file-input" type="file" class="hidden" />
+        </label>
+
+        <select id="destruct-timer-select" class="timer-select" title="Self-destruct timer">
+          <option value="0">⏱️ Off</option>
+          <option value="10">🔥 10s</option>
+          <option value="30">🔥 30s</option>
+          <option value="60">🔥 1m</option>
+          <option value="300">🔥 5m</option>
+        </select>
+
+        <input
+          id="message-input"
+          type="text"
+          maxlength="4000"
+          placeholder="Write an end-to-end encrypted message..."
+          disabled
+        />
+
+        <button id="send-btn" class="btn btn-primary" type="submit" disabled>
+          Send
+        </button>
+      </form>
+    </div>
+
+    <!-- RIGHT PANEL: WHAT THE SERVER SEES (LIVE CIPHERTEXT INSPECTOR) -->
+    <aside id="server-view-panel" class="server-panel">
+      <div class="server-panel-header">
+        <div>
+          <h3>👁️ What the Server Sees</h3>
+          <p class="small-muted">Live wire packets intercepted at the relay</p>
+        </div>
+        <button id="clear-server-log-btn" class="btn btn-secondary btn-xs" type="button">Clear</button>
+      </div>
+
+      <div class="server-zero-note">
+        <strong>Zero-Knowledge Guarantee:</strong> Notice that <code>ciphertext</code> and <code>iv</code> are random base64 bytes. The server has zero access to your AES-256 key.
+      </div>
+
+      <div id="server-log-feed" class="server-log-feed">
+        <div class="empty-state">Send a message or file to inspect live encrypted packets...</div>
+      </div>
+    </aside>
+  </section>
+
+  <!-- Socket.IO served directly from our own Node server (no external CDN) -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/crypto.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/calls.js"></script>
+  <script src="/js/chat.js"></script>
+</body>
+</html>
