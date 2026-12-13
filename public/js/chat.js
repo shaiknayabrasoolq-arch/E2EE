@@ -32,9 +32,15 @@
       .join('');
   }
 
-  function formatBytes(bytes) {
-    if (bytes  {
-      CipherUI.setConnectionStatus(true, 'Connected (E2EE Active)');
+  
+   function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+state.socket.on('connect', () => {
+  CipherUI.setConnectionStatus(true, 'Connected (E2EE Active)');
       if (state.roomId && state.displayName) {
         state.socket.emit('join-room', {
           roomId: state.roomId,
