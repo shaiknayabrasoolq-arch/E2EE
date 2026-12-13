@@ -285,7 +285,7 @@ isSelf: true,
 ttlSeconds,
 fileAttachment: {
 name: file.name,
-sizeLabel: ${formatBytes(file.size)} (Encrypted S3)
+sizeLabel: `${formatBytes(file.size)} (Encrypted S3)`,
 },
 onExpire: (expiredId) => state.socket.emit('destruct-message', { msgId: expiredId })
 });
