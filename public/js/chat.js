@@ -38,7 +38,8 @@
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
-
+function connectSocket(){
+  state.socket =io();
 state.socket.on('connect', () => {
   CipherUI.setConnectionStatus(true, 'Connected (E2EE Active)');
       if (state.roomId && state.displayName) {
